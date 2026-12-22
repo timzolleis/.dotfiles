@@ -47,8 +47,17 @@ cmd_stow() {
     # ~/.agents/skills must exist as a real directory, so stow links each
     # skill directory instead of folding ~/.agents into this repo (the skills
     # installer writes third-party skills there).
-    mkdir -p "${HOME}/.agents/skills"
+    mkdir -p "${HOME}/.agents/skills" "${HOME}/.codex/skills"
     stow --dir "$DOTFILES_DIR" --target "$HOME" --restow agents
+    mkdir -p "$HOME/.claude/skills"
+    local skill link
+    for skill in "$SKILLS_DIR"/*/; do
+        skill="${skill%/}"
+        link="$HOME/.claude/skills/${skill##*/}"
+        if [[ ! -e "$link" && ! -L "$link" ]]; then
+            ln -s "../../.agents/skills/${skill##*/}" "$link"
+        fi
+    done
     ok "stowed agents/"
 }
 
@@ -110,14 +119,14 @@ cmd_doctor() {
             err "$link is not a resolving symlink"
             ((failures++))
         fi
-    done < <(find "$DOTFILES_DIR/home" -type f)
+    done < <(find "$DOTFILES_DIR/home" \( -type f -o -type l \))
     [[ $failures -eq 0 ]] && ok "all stowed files resolve"
 
     hdr "Linked skills"
     local skill_failures=0 skill_dir
-    for skill_dir in "$SKILLS_DIR"/*/; do
+    for skill_dir in "$SKILLS_DIR"/*/ "$DOTFILES_DIR"/agents/.codex/skills/*/; do
         skill_dir="${skill_dir%/}"
-        link="${HOME}/.agents/skills/${skill_dir##*/}"
+        link="${HOME}/${skill_dir#"$DOTFILES_DIR"/agents/}"
         if [[ -L "$link" && "$link" -ef "$skill_dir" ]]; then
             :
         else
