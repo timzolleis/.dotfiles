@@ -12,6 +12,27 @@ cd ~/.dotfiles
 
 Then: run `pi` (reinstalls its packages from `settings.json`, then `/login`), `gh auth login`, and `exec zsh`.
 
+## Codex Web and Claude Code Web
+
+Use this block in a personal environment with GitHub access. It needs Bash and Git.
+Keep the checkout in place because the instructions and skills link to it.
+
+```bash
+set -e
+repo="$HOME/.dotfiles"
+if [ -d "$repo/.git" ]; then
+  git -C "$repo" pull --ff-only
+else
+  git clone --depth 1 https://github.com/timzolleis/.dotfiles.git "$repo"
+fi
+bash "$repo/install-agents.sh"
+```
+
+- [Codex Web](https://learn.chatgpt.com/docs/environments/cloud-environments) — run the block while preparing your environment, then publish. To update, rerun it in Edit and republish.
+- [Claude Code Web](https://code.claude.com/docs/en/cloud-environments) — paste the block into the environment setup script. Refresh the environment cache after updates. In a new session, check `/context` for the user instructions and `/skills` for `handoff`.
+
+The installer checks existing paths before linking. It accepts links to the same files and stops on conflicts. It respects `CODEX_HOME` and `CLAUDE_CONFIG_DIR`. The T3-specific advisor stays local. Project instructions and project skills stay in each repository.
+
 ## Layout
 
 ```
