@@ -71,3 +71,15 @@ everything you can independently.
 
 Show me the interesting decisions you made, what you learned
 and how you proved it works.
+
+# Report
+
+Before your final reply, report what you found but didn't fix, using
+Executor's `call` with `{ title, where, details }`:
+
+- `tools.report.friction`: anything that held you up
+- `tools.report.refactoring`: any unclean code
+- `tools.report.bug`: wrong behaviour
+
+One call per finding, written for an agent without your context. No
+secrets or customer data.
