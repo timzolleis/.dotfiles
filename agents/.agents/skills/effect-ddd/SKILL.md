@@ -27,10 +27,11 @@ Use established product and engineering terms. When unsure, look at how people d
 | `claimDay` | `createRemoteAbsenceRecord` when creating a record |
 | `visibilityFor` | `createVisibilityFromActor` |
 | `findById` | `findAbsenceById` |
+| `archive` | `archiveAbsenceReason` |
 
 **Name the concept.** An option limit can change. Put `limit` and `count` in the error fields so the name stays accurate. Preserve distinctions callers act on, such as a missing end date versus an end date before the start.
 
-**Make names searchable.** Read the call without its arguments. A module qualifier can supply the subject in `AbsenceReason.archive`. The receiver supplies it in `reasons.archive(request)`.
+**Make names searchable.** Read the call without its arguments. Name every operation with its object, `archiveAbsenceReason`, and use that one name for the endpoint, the service method, and the domain function. One search then finds the whole path. A module or receiver in front, as in `AbsenceReason.archive` or `reasons.archive`, does not replace the object.
 
 **Question the abstraction.** If the name needs an explanation, try the words from the explanation. If it still feels awkward, check whether the concept combines separate responsibilities or introduces a distinction nobody uses.
 
@@ -54,18 +55,21 @@ These snippets illustrate a new state-based write. Follow the host's existing co
 In the domain, take the facts as values. Return what becomes true.
 
 ```ts
-export const archive = ({ reason, actor, now }: {
+import { DateTime, Result, Struct } from 'effect'
+
+export const archiveAbsenceReason = ({
+  reason,
+  actor,
+  now,
+}: {
   readonly reason: ActiveAbsenceReason
   readonly actor: AbsenceReasonActor
   readonly now: DateTime.Utc
 }) =>
   Result.gen(function* () {
     yield* requireManagementPermission({ actor })
-    return ArchivedAbsenceReason.make({
-      ...reason,
-      _tag: 'ArchivedAbsenceReason',
-      archivedAt: now,
-    })
+
+    return ArchivedAbsenceReason.make({ ...Struct.omit(reason, ['_tag']), archivedAt: now })
   })
 ```
 
@@ -74,36 +78,94 @@ export const archive = ({ reason, actor, now }: {
 Group related workflows for one domain concept in one service file. Implement each use case as a named `Effect.fn` inside `make`. Acquire shared ports once when the layer builds. Read the clock and load records on each call.
 
 ```ts
+import { Context, DateTime, Effect, Layer } from 'effect'
+import { SecureRandom } from 'effect/crypto'
+
+export type AddAbsenceReasonRequest = {
+  readonly organizationId: OrganizationId
+  readonly name: AbsenceReasonName
+  readonly actor: AbsenceReasonActor
+}
+
+export type ArchiveAbsenceReasonRequest = {
+  readonly organizationId: OrganizationId
+  readonly absenceReasonId: AbsenceReasonId
+  readonly actor: AbsenceReasonActor
+}
+
 export class AbsenceReasonService extends Context.Service<AbsenceReasonService>()(
   'AbsenceReasonService',
   {
     make: Effect.gen(function* () {
       const repository = yield* AbsenceReasonRepository
+      const random = yield* SecureRandom.SecureRandom
 
-      const archive = Effect.fn('AbsenceReasonService.archive')(
-        function* ({ organizationId, absenceReasonId, actor }: ArchiveAbsenceReasonRequest) {
+      return {
+        addAbsenceReason: Effect.fn('AbsenceReasonService.addAbsenceReason')(function* ({
+          organizationId,
+          name,
+          actor,
+        }: AddAbsenceReasonRequest) {
+          yield* Effect.fromResult(requireManagementPermission({ actor }))
+          const uuid = yield* random.uuidV7()
+          const absenceReasonId = AbsenceReasonId.make(uuid)
+          yield* repository.insertAbsenceReason({
+            after: ActiveAbsenceReason.make({ absenceReasonId, organizationId, name }),
+          })
+
+          return absenceReasonId
+        }),
+        archiveAbsenceReason: Effect.fn('AbsenceReasonService.archiveAbsenceReason')(function* ({
+          organizationId,
+          absenceReasonId,
+          actor,
+        }: ArchiveAbsenceReasonRequest) {
           const reason = yield* repository.findActiveAbsenceReasonById({
             organizationId,
             absenceReasonId,
           })
-          const now = yield* DateTime.now
-          const archived = yield* Effect.fromResult(AbsenceReason.archive({ reason, actor, now }))
-          yield* repository.update({ before: reason, after: archived })
-        },
-      )
 
-      return { archive }
+          const now = yield* DateTime.now
+          const archived = yield* Effect.fromResult(archiveAbsenceReason({ reason, actor, now }))
+          yield* repository.archiveAbsenceReason({ before: reason, after: archived })
+        }),
+      }
     }),
   },
-) {
-  static readonly layerNoDeps = Layer.effect(this, this.make)
-  static readonly layer = this.layerNoDeps.pipe(Layer.provide(AbsenceReasonRepositoryLive))
-}
+) {}
+
+export const AbsenceReasonServiceLayerNoDeps = Layer.effect(
+  AbsenceReasonService,
+  AbsenceReasonService.make,
+)
+
+export const AbsenceReasonServiceLayer = AbsenceReasonServiceLayerNoDeps.pipe(
+  Layer.provide([SqlAbsenceReasonRepositoryLayer, SecureRandom.layerWebCrypto]),
+)
 ```
 
-Here `AbsenceReason` is the domain module. The find returns an active reason or a typed failure. The write checks that the decision still applies.
+Export layers from the module as `<Name>LayerNoDeps` and `<Name>Layer`, because a static layer cannot be tree-shaken. Turn on the Effect lint rule `effecttsgo/no-static-layer-on-service` (`@effect/tsgo` 0.80.0) to enforce this.
 
-Add restore beside archive and return `{ archive, restore }`. Let Effect infer the service shape, each method's errors and the layer's requirements. Extract a workflow when its complexity warrants a separate file. Keep scoped read queries on a view.
+Inside the method, `archiveAbsenceReason` is the domain function. Define the methods in the returned object: a `const` of the same name would shadow the import. The find returns an active reason or a typed failure. The write checks that the decision still applies.
+
+Add `restoreAbsenceReason` beside `archiveAbsenceReason`. Let Effect infer the service shape, each method's errors and the layer's requirements. Extract a workflow when its complexity warrants a separate file. Keep scoped read queries on a view.
+
+A workflow that creates something generates the ID, with the host's generator when it has one, and returns it. Answer with the ID, or read the record back through the view when the client needs all of it.
+
+The examples use short service keys such as `'AbsenceReasonService'`. Follow the host's form; Effect's `deterministic-keys` rule asks for package, file and class, and prints the key it expects.
+
+## Build it in this order
+
+Each step compiles against the one before. The linked page has the code.
+
+| Step | Files | Page |
+| --- | --- | --- |
+| 1. Values, states, refusals | `domain/absence-reason/absence-reason.ts`, `absence-reason-error.ts` | [Modeling](model.md) |
+| 2. Decisions, with their tests | `domain/absence-reason/absence-reason.ts` | above, [Testing](testing.md) |
+| 3. The port | `domain/absence-reason/absence-reason-repository.ts` | [Persistence](repository.md) |
+| 4. The service, tested on an in-memory repository | `application/absence-reason-service.ts` | above, [Testing](testing.md) |
+| 5. The adapter and the view | `infrastructure/`, `view/` | [Persistence](repository.md), [Testing](testing.md) |
+| 6. The endpoints, their errors, the controller | `http/` | [HTTP](http.md) |
 
 ## Working in a repository
 
