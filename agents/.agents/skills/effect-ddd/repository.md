@@ -65,6 +65,17 @@ export class AbsenceReasonViews extends Context.Service<
 >()('AbsenceReasonViews') {}
 ```
 
+### One view per audience
+
+An audience is a group of readers with the same reason to look. Build a view for each: its own schema with exactly what they may see and need, and its own method, named after what they ask.
+
+| Audience | Method | Sees |
+| --- | --- | --- |
+| A parent who picks a reason | `listSelectableAbsenceReasons` | the ID and name of active reasons |
+| A manager who maintains reasons | `listManagedAbsenceReasons` | archived ones too, and how often each is used |
+
+Never serve two audiences from one view with optional fields, emptied values, or a flag that switches the shape. A field someone may not see is missing from their schema, so no controller or client has to remove it. Two screens for the same audience with the same need share one view.
+
 ## Protect the decision
 
 Between loading a reason and archiving it, another writer can change it. Include the relevant preconditions in the write itself.

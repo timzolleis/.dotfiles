@@ -44,7 +44,7 @@ Use established product and engineering terms. When unsure, look at how people d
 | What do we need to load and save? | An `Effect.fn` method on an application service |
 | What talks to the database? | A repository behind a `Context.Service` |
 | Which implementation do we run? | A `Layer` at the entry point |
-| What can a parent choose? | A scoped view |
+| What can a parent choose? | A scoped view, one per audience |
 
 Use only the pieces the story needs. A calculation can be a function. A read can be a query. Archive and restore are separate actions even when both update `archivedAt`. Keep one edit together while its fields share the same rules.
 
