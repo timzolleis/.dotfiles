@@ -74,12 +74,12 @@ and how you proved it works.
 
 # Report
 
-Before your final reply, report what you found but didn't fix, using
-Executor's `call` with `{ title, where, details }`:
+Most sessions report nothing. Report a problem only if it is in our
+own code or tooling, you confirmed it, it matters today, and fixing
+it doesn't belong in this task.
 
-- `tools.report.friction`: anything that held you up
-- `tools.report.refactoring`: any unclean code
-- `tools.report.bug`: wrong behaviour
+Never report third-party problems or deliberate choices. Leftovers
+of your own PR go in its description.
 
-One call per finding, written for an agent without your context. No
-secrets or customer data.
+Use Executor's `tools.report.bug`, `.refactoring` or `.friction`.
+Write for an agent without your context. No secrets or customer data.
